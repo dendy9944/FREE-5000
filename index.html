@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ပုံလေး ဆက်ပြီး ယူနစ်၅၀၀၀ လက်ဆောင်ယူပါ</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #222;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        
+        body::before {
+            content: "7PLUS-ENTERTAINMENT";
+            position: sticky;
+            top: 100%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(0deg);
+            font-size: 50px;
+            color: rgba(255, 255, 255, 0.1);
+            z-index: 0;
+            pointer-events: none;
+            /* so it won't block clicks */
+            white-space: nowrap;
+        }
+        
+        #warning {
+            margin-top: 50px;
+            text-align: center;
+        }
+        
+        #startBtn {
+            margin-top: 20px;
+            padding: 10px 20px;
+            font-size: 18px;
+            cursor: pointer;
+        }
+        
+        #timer {
+            font-size: 24px;
+            margin: 20px 0;
+        }
+        
+        #gameContainer {
+            display: flex;
+            align-items: flex-start;
+            /* top align, use center if you want vertical centering */
+            gap: 20px;
+            /* space between ref image and puzzle */
+        }
+        
+        #puzzle {
+            display: grid;
+            gap: 2px;
+            touch-action: none;
+        }
+        
+        .piece {
+            background-size: cover;
+            cursor: grab;
+            border: 1px solid #fff;
+        }
+        
+        #winnerPopup {
+            display: none;
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #ff0;
+            color: #000;
+            padding: 15px 25px;
+            font-size: 18px;
+            border-radius: 10px;
+            cursor: pointer;
+            z-index: 100;
+            animation: bounce 1s infinite alternate;
+        }
+        
+        @keyframes bounce {
+            0% {
+                transform: translateX(-50%) translateY(0);
+            }
+            100% {
+                transform: translateX(-50%) translateY(-10px);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="warning">
+        ⚠ အချိန် 10 မိနစ်အတွင်း ပြီးအောင်ကစားရမှာဖြစ်ပါတယ်ရှင်.<br> Click Start to begin.
+        <br>
+        <button id="startBtn">စတင် ကစားမည်</button>
+    </div>
+
+    <div id="timer"></div>
+    <div id="gameContainer" style="display:flex; align-items:flex-start; gap:20px; margin-top:20px;">
+        <!-- Reference image on the left -->
+        <div id="reference" style="text-align:center;">
+            <p style="margin:5px;">Reference Image:</p>
+            <img id="refImage" src="/mnt/data/9cea6aef-73eb-4189-8632-a04ed1efa72b.png" alt="Reference" style="width:400px; border:2.5px solid #ffe815;">
+        </div>
+
+        <!-- Puzzle on the right -->
+        <div id="puzzle"></div>
+    </div>
+
+
+    <div id="puzzle"></div>
+
+
+    <div id="winnerPopup">🎉 ဂုဏ်ယူပါတယ်ရှင့် လင့်လေးကိုနှိပ်ပြီး လက်ဆောင်ထုတ်ယူပေးပါ</div>
+
+    <audio id="bgMusic" loop></audio>
+    <audio id="winMusic"></audio>
+
+    <script>
+        /* =========================
+                                                                                                                                                                                                   OWNER SETTINGS - EDIT HERE
+                                                                                                                                                                                                ========================= */
+        const settings = {
+            imageUrl: 'https://www.dropbox.com/scl/fi/72d2kam5mn7gcojba762z/download-3.jpg?rlkey=1yfnp2lip7g563yyshohit0u9&dl=1',
+            // puzzle image URL (make sure to change &dl=0 to &dl=1 for direct download)
+
+            gridSize: 6, // 4x4 grid, you can change to 3,5,6 etc.
+
+            bgColor: '#4b0101', // body background color
+
+            bgMusicUrl: 'https://www.dropbox.com/scl/fi/kmznbo9rbt2ejl6utge5m/Wii-Shop-Channel-Theme-Trap-Remix.mp3?rlkey=zkyivcb59xcdqfdr6op72twlv&st=6vv8y6mp&dl=1',
+            // background music, looped
+
+            winMusicUrl: 'https://www.dropbox.com/scl/fi/ffm1n4m2pscqk5s8i2v8f/WIN-sound-effect-no-copyright.mp3?rlkey=njxu7v4pn8uqje6qqkviepaoy&st=zosp5qo4&dl=1',
+            // winning music, can be same or different
+
+            telegramLink: 'http://telegram.me/Seven7PlusEntertainmentbot',
+            // clickable prize link shown only to the winner
+        };
+        /* ========================= */
+
+        document.getElementById('refImage').src = settings.imageUrl;
+
+        document.body.style.background = settings.bgColor;
+        const bgMusic = document.getElementById('bgMusic');
+        const winMusic = document.getElementById('winMusic');
+        bgMusic.src = settings.bgMusicUrl;
+        winMusic.src = settings.winMusicUrl;
+
+        const startBtn = document.getElementById('startBtn');
+        const timerEl = document.getElementById('timer');
+        const puzzleEl = document.getElementById('puzzle');
+        const winnerPopup = document.getElementById('winnerPopup');
+
+        let timer;
+        let timeLeft = 10 * 60; // 5 minutes
+        let pieces = [];
+        let dragging = null;
+
+        function shuffleArray(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function startTimer() {
+            timerEl.textContent = formatTime(timeLeft);
+            timer = setInterval(() => {
+                timeLeft--;
+                timerEl.textContent = formatTime(timeLeft);
+                if (timeLeft <= 0) {
+                    clearInterval(timer);
+                    alert('⏰ Time’s up!');
+                    location.reload();
+                }
+            }, 1000);
+        }
+
+        function formatTime(sec) {
+            const m = String(Math.floor(sec / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function createPuzzle() {
+            puzzleEl.innerHTML = '';
+            const size = settings.gridSize;
+            const puzzleSize = 500; // total puzzle size in px
+            puzzleEl.style.gridTemplateColumns = `repeat(${size}, ${puzzleSize/size}px)`;
+            puzzleEl.style.gridTemplateRows = `repeat(${size}, ${puzzleSize/size}px)`;
+            puzzleEl.style.width = `${puzzleSize}px`;
+            puzzleEl.style.height = `${puzzleSize}px`;
+
+            pieces = [];
+            for (let y = 0; y < size; y++) {
+                for (let x = 0; x < size; x++) {
+                    const piece = document.createElement('div');
+                    piece.classList.add('piece');
+                    piece.style.width = `${puzzleSize/size}px`;
+                    piece.style.height = `${puzzleSize/size}px`;
+                    piece.style.backgroundImage = `url(${settings.imageUrl})`;
+                    piece.style.backgroundSize = `${puzzleSize}px ${puzzleSize}px`; // scale image to fit puzzle
+                    piece.style.backgroundPosition = `-${x * (puzzleSize/size)}px -${y * (puzzleSize/size)}px`;
+                    piece.dataset.correct = y * size + x;
+                    pieces.push(piece);
+                }
+            }
+
+            shuffleArray(pieces);
+            pieces.forEach(p => puzzleEl.appendChild(p));
+
+            // Drag and drop
+            pieces.forEach(p => {
+                p.draggable = true;
+                p.addEventListener('dragstart', e => dragging = p);
+                p.addEventListener('dragover', e => e.preventDefault());
+                p.addEventListener('drop', e => {
+                    const tempPos = e.target.dataset.correct;
+                    const tempBg = e.target.style.backgroundPosition;
+
+                    e.target.style.backgroundPosition = dragging.style.backgroundPosition;
+                    e.target.dataset.correct = dragging.dataset.correct;
+
+                    dragging.style.backgroundPosition = tempBg;
+                    dragging.dataset.correct = tempPos;
+
+                    dragging = null;
+                    checkWin();
+                });
+            });
+        }
+
+
+        function checkWin() {
+            for (let i = 0; i < pieces.length; i++) {
+                if (parseInt(pieces[i].dataset.correct) !== i) return false;
+            }
+            clearInterval(timer);
+            timerEl.textContent = '🎉 You Win!';
+            bgMusic.pause();
+            winMusic.play();
+            showWinnerPopup();
+        }
+
+        function showWinnerPopup() {
+            winnerPopup.style.display = 'block';
+            winnerPopup.onclick = () => window.open(settings.telegramLink, '_blank');
+        }
+
+        startBtn.addEventListener('click', () => {
+            document.getElementById('warning').style.display = 'none';
+            createPuzzle();
+            startTimer();
+            bgMusic.play();
+        });
+    </script>
+</body>
+
+</html>
